@@ -712,7 +712,7 @@ Item {
 
         // Выбор плеера
         Flow {
-            visible: Players.list.length > 1
+            visible: Players.list.length > 1 || (!root.player && Players.list.length > 0)
             width: parent.width
             spacing: 6
 

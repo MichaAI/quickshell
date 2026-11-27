@@ -627,7 +627,7 @@ Scope {
                     BarPill {
                         id: musicPill
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: Players.active !== null
+                        visible: Players.list.length > 0
                         active: win.shownPopout === "music"
                         onClicked: event => {
                             if (event.button === Qt.MiddleButton)
@@ -671,7 +671,7 @@ Scope {
                                 Behavior on text { TextFade { target: pillTitle } }
                             }
                         }
-                        PillText { text: "| " + Players.timeText; color: Theme.overlay1 }
+                        PillText { visible: Players.active !== null; text: "| " + Players.timeText; color: Theme.overlay1 }
                     }
 
                     BarPill {

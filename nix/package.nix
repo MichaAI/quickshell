@@ -10,6 +10,7 @@
   makeWrapper,
   quickshell,
   qt6,
+  kdeconnectPackage ? null,
   runtimeInputs ? [ ],
   with3d ? true,
   # Переменные окружения шелла, например QS_WEATHER_LOCATION
@@ -26,7 +27,8 @@ let
     (plugin "mprisext" "MichaAI/Mpris")
     (plugin "qs-logind" "MichaAI/Logind")
   ]
-  ++ qml3d;
+  ++ qml3d
+  ++ lib.optional (kdeconnectPackage != null) kdeconnectPackage;
   plugins = [ qt6.qtimageformats ] ++ qml3d;
 in
 symlinkJoin {

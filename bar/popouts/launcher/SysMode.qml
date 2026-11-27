@@ -34,8 +34,8 @@ Item {
 
     // Громкость приложений видна, только пока их ноды привязаны
     PwObjectTracker {
-        objects: mode.topic === "vol" ? [...Audio.streams, ...mode.nodes(PwNodeType.AudioSink)]
-               : mode.topic === "mic" ? mode.nodes(PwNodeType.AudioSource) : []
+        objects: mode.topic === "vol" ? [...Audio.streams, ...Audio.sinks]
+               : mode.topic === "mic" ? Audio.sources : []
     }
 
     // «q …» без темы — список команд с текущим состоянием;
@@ -73,14 +73,6 @@ Item {
                 run: go
             }
         })
-    }
-
-    function nodes(type) {
-        return Pipewire.nodes.values.filter(n => n.type === type)
-    }
-
-    function nodeName(n) {
-        return n.description || n.nickname || n.name || "—"
     }
 
     // «30» / «+5» / «-10» / «m» / «max» → { set } | { delta } | { mute } | null
@@ -149,16 +141,16 @@ Item {
         })]
         // Не уровень — значит фильтр по выходам и приложениям
         const q = level(a) ? "" : a.trim()
-        const sinks = Match.filterBy(nodes(PwNodeType.AudioSink), q, n => [nodeName(n), n.name])
+        const sinks = Match.filterBy(Audio.sinks, q, n => [Audio.deviceName(n), n.name])
         for (const n of sinks) {
             const cur = n === Audio.sink
             out.push({
                 glyph: cur ? "󰓃" : "󰓄",
                 glyphColor: cur ? Theme.mauve : Theme.overlay1,
-                title: nodeName(n),
+                title: Audio.deviceName(n),
                 sub: cur ? "Выход по умолчанию" : "Выход",
                 badge: cur ? "" : "⏎ выводить сюда",
-                run: act(() => { Pipewire.preferredDefaultAudioSink = n })
+                run: act(() => Audio.setDefaultDevice(n))
             })
         }
         const streams = Match.filterBy(Audio.streams.filter(n => n.audio), q,
@@ -186,15 +178,15 @@ Item {
             set: v => Audio.setMicVolume(v), toggleMute: () => Audio.toggleMicMute()
         })]
         const q = level(a) ? "" : a.trim()
-        for (const n of Match.filterBy(nodes(PwNodeType.AudioSource), q, n => [nodeName(n), n.name])) {
+        for (const n of Match.filterBy(Audio.sources, q, n => [Audio.deviceName(n), n.name])) {
             const cur = n === Audio.source
             out.push({
                 glyph: cur ? "󰍬" : "󰍮",
                 glyphColor: cur ? Theme.peach : Theme.overlay1,
-                title: nodeName(n),
+                title: Audio.deviceName(n),
                 sub: cur ? "Вход по умолчанию" : "Вход",
                 badge: cur ? "" : "⏎ слушать этот",
-                run: act(() => { Pipewire.preferredDefaultAudioSource = n })
+                run: act(() => Audio.setDefaultDevice(n))
             })
         }
         return out

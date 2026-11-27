@@ -174,6 +174,8 @@ in
 
     michaai.quickshell.finalPackage = pkgs.callPackage ./package.nix {
       quickshell = cfg.package;
+      kdeconnectPackage =
+        if config.services.kdeconnect.enable or false then config.services.kdeconnect.package else null;
       inherit (cfg) runtimeInputs;
       with3d = cfg.avatar3d;
       # Через окружение, а не settings: так работает и с liveSource

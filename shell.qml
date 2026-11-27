@@ -99,6 +99,23 @@ ShellRoot {
         }
     }
 
+    // Медиаклавиши: qs ipc call media <playPause|next|previous>
+    IpcHandler {
+        target: "media"
+
+        function playPause(): void {
+            Players.active?.togglePlaying()
+        }
+
+        function next(): void {
+            Players.active?.next()
+        }
+
+        function previous(): void {
+            Players.active?.previous()
+        }
+    }
+
     IpcHandler {
         target: "notifs"
 

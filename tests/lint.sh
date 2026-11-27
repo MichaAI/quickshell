@@ -7,9 +7,8 @@
 
 qs=$(nix-store -q --references "$(readlink -f "$QST/quickshell")" | grep -- '-quickshell-[0-9]' | head -1)
 imports=()
-# QML-плагины на Rust (tools/mprisext, tools/qs-logind) — их кладёт в обёртку
-# package.nix
-mapfile -t plugins < <(nix-store -q --references "$(readlink -f "$QST/quickshell")" | grep -E -- '-(mprisext|qs-logind)-' || true)
+# QML-модули из обёртки package.nix
+mapfile -t plugins < <(nix-store -q --references "$(readlink -f "$QST/quickshell")" | grep -E -- '-(mprisext|qs-logind|kdeconnect-kde)-' || true)
 for d in "$QST/qt6.qtdeclarative" "$qs" "$QST/qt6.qtquick3d" "$QST/qt6.qtquicktimeline" "${plugins[@]}"; do
     imports+=(-I "$(readlink -f "$d")/lib/qt-6/qml")
 done

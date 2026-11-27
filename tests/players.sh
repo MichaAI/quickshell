@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Тест выбора плеера (services/Players.qml): кого показывает шелл, когда
 # плееры играют, встают на паузу, выбираются руками и закрываются.
+# Внешние команды идут через тот же IPC, что и медиаклавиши.
 #
 #   tests/players.sh [ревизия]  — по умолчанию рабочее дерево
 #
 # Плееры — mpv с mpris, тишина из lavfi в никуда (--ao=null), на своей
-# шине: настоящие плееры сессии в тест не попадают. Заигравший плеер
-# показывается сразу (через startDelay), с замолчавшего на другой
-# играющий — через stopDelay
+# шине: настоящие плееры сессии в тест не попадают.
 . "$(dirname "$0")/lib.sh"
 
 REV=${1:-}
@@ -63,6 +62,21 @@ expect() {
     fi
 }
 
+expect_status() {
+    local what=$1 player=$2 want=$3 got
+    for _ in $(seq 20); do
+        got=$(pctl "$player" status)
+        [ "$got" = "$want" ] && break
+        sleep 0.1
+    done
+    if [ "$got" = "$want" ]; then
+        printf '  ok    %s\n' "$what"
+    else
+        printf '  FAIL  %s: плеер %s в состоянии %s, ждали %s\n' "$what" "$player" "$got" "$want"
+        fails=$((fails + 1))
+    fi
+}
+
 for _ in $(seq 100); do [ -n "$(qs_ipc test player)" ] && break; sleep 0.2; done
 
 start_player a
@@ -71,7 +85,7 @@ expect "играет один — он" a
 
 # Смена трека: название ни на миг не «Ничего не играет» и меняется
 before=$(qs_ipc test title)
-pctl a next
+qs_ipc media next
 blank=0
 for _ in $(seq 20); do
     [ "$(qs_ipc test title)" = "Ничего не играет" ] && blank=$((blank + 1))
@@ -88,52 +102,33 @@ fi
 
 start_player b
 sleep 1
-expect "заиграл второй — сразу он" b
+expect "заиграл второй — остаёмся на первом" a
 
-pctl b pause
-sleep 0.5
-expect "второй на паузе 0.5 с, первый играет — ещё второй" b
-sleep 1.5
-expect "второй на паузе 2 с — первый" a
-
-pctl a pause
-sleep 3
-expect "не играет никто — остаёмся на последнем" a
-
-pctl b play
-sleep 0.8
-expect "второй заиграл — сразу он" b
-
-# Мигнул: заиграл и тут же встал — не переключаемся
-pctl a play; sleep 0.1; pctl a pause
-sleep 1
-expect "первый мигнул — остаёмся на втором" b
-
-# Пауза между треками: показанный на миг замолчал, другой играет
-pctl a play
-sleep 0.8
-expect "первый заиграл — он" a
-pctl a pause; sleep 0.4; pctl a play
+qs_ipc media playPause
+expect_status "медиаклавиша поставила первый на паузу" a Paused
+expect_status "второй продолжает играть" b Playing
 sleep 2
-expect "первый на 0.4 с замолчал, второй играет — остаёмся" a
+expect "первый на паузе, второй играет — остаёмся на первом" a
 
 qs_ipc test selectPlayer "org.mpris.MediaPlayer2.$(cat "$RUN/b.name")" >/dev/null
-sleep 0.5
 expect "выбрали второй руками — сразу он" b
 
-qs_ipc test selectPlayer "org.mpris.MediaPlayer2.$(cat "$RUN/a.name")" >/dev/null
-sleep 0.5
-expect "выбрали обратно первый — сразу он" a
+qs_ipc media playPause
+expect_status "медиаклавиша поставила второй на паузу" b Paused
+pctl a play
+sleep 2
+expect "первый снова играет — остаёмся на втором" b
 
-pctl a pause
-for p in b a b; do
-    qs_ipc test selectPlayer "org.mpris.MediaPlayer2.$(cat "$RUN/$p.name")" >/dev/null
-    sleep 0.5
-    expect "оба на паузе, выбрали $p — сразу он" $p
-done
+qs_ipc media playPause
+expect_status "медиаклавиша возобновила второй" b Playing
 
 stop b
 sleep 1
-expect "выбранный закрыли — сразу первый" a
+expect "выбранный закрыли — цель пуста" none
+qs_ipc media playPause
+expect_status "без цели медиаклавиша не трогает первый" a Playing
+
+qs_ipc test selectPlayer "org.mpris.MediaPlayer2.$(cat "$RUN/a.name")" >/dev/null
+expect "выбрали оставшийся плеер — он снова цель" a
 
 [ $fails -eq 0 ] && log "плееры: всё хорошо" || { log "плееры: провалов — $fails"; exit 1; }

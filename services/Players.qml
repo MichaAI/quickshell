@@ -6,88 +6,32 @@ import QtQuick
 Singleton {
     id: root
 
-    // playerctld — не плеер, а зеркало последнего активного (для
-    // playerctl на горячих клавишах): в списке он двойник настоящего
+    // playerctld зеркалит другие плееры и дублирует их в списке.
     readonly property var list: Mpris.players.values.filter(p => p.dbusName !== "org.mpris.MediaPlayer2.playerctld") // qmllint disable missing-property
-
-    // Кого показывать, если показанного нет (закрыли) или на старте
-    function fallback() {
-        return list.find(p => p.isPlaying)
-            ?? list.find(p => (p.trackTitle ?? "") !== "")
-            ?? (list.length > 0 ? list[0] : null)
-    }
-
-    // Показанный плеер. Правила:
-    //  · выбрали руками — сразу он;
-    //  · другой заиграл (был тихим, стал играть) — сразу он, последний
-    //    заигравший главнее; только мигнувший (меньше startDelay) не в счёт;
-    //  · показанный замолчал, а другой уже играл — переходим через
-    //    stopDelay: пауза между треками плеер не дёргает;
-    //  · не играет никто — остаёмся на последнем;
-    //  · показанный закрыли — сразу на fallback().
-    readonly property int startDelay: 400
-    readonly property int stopDelay: 1500
-    property MprisPlayer held: null
-    readonly property MprisPlayer active: held
-
-    // Руками: выбор из попаута
-    function select(p) {
-        if (p && list.includes(p)) {
-            starting = null
-            held = p
-        }
-    }
-
-    // Кто играет сейчас; новые в этом списке — «заиграли»
     readonly property var playingList: list.filter(p => p.isPlaying)
-    property var wasPlaying: []
-    property MprisPlayer starting: null
-    onPlayingListChanged: {
-        const now = playingList
-        const fresh = now.filter(p => !wasPlaying.includes(p) && p !== held)
-        wasPlaying = now
-        if (fresh.length > 0) {
-            starting = fresh[fresh.length - 1]
-            startTimer.restart()
-        }
-    }
-    Timer {
-        id: startTimer
-        interval: root.startDelay
-        onTriggered: {
-            const p = root.starting
-            root.starting = null
-            if (p && p !== root.held && root.list.includes(p) && p.isPlaying)
-                root.held = p
-        }
+
+    // Первый плеер задаёт начальный выбор. Дальше меняем его только из попаута.
+    property string selectedName: ""
+    readonly property MprisPlayer active: list.find(p => p.dbusName === selectedName) ?? null
+
+    function select(p) {
+        if (p && list.includes(p))
+            selectedName = p.dbusName
     }
 
-    // Показанный молчит, а кто-то другой играет — перейти чуть погодя
-    readonly property bool heldSilent: held !== null && list.includes(held) && !held.isPlaying
-        && playingList.some(p => p !== held)
-    Timer {
-        interval: root.stopDelay
-        running: root.heldSilent
-        onTriggered: {
-            const others = root.playingList.filter(p => p !== root.held)
-            if (root.heldSilent && others.length > 0)
-                root.held = others[others.length - 1]
-        }
+    function selectInitialPlayer() {
+        if (selectedName === "" && list.length > 0)
+            select(list[0])
     }
 
-    // Показанный пропал (или его ещё нет) — сразу кого-то другого
-    onListChanged: {
-        if (held === null || !list.includes(held))
-            held = fallback()
-    }
+    onListChanged: selectInitialPlayer()
     Component.onCompleted: {
-        wasPlaying = playingList
-        held = fallback()
+        selectInitialPlayer()
         takeMeta(true)
     }
 
     readonly property bool playing: active?.isPlaying ?? false
-    readonly property string title: meta.title || "Ничего не играет"
+    readonly property string title: !active && list.length > 0 ? "Плеер не выбран" : meta.title || "Ничего не играет"
     readonly property string artist: meta.artist
     readonly property string album: meta.album
 

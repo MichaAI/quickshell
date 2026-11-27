@@ -18,7 +18,9 @@
 
       packages = forAll (pkgs: {
         # quickshell со всем, что нужно конфигу
-        default = pkgs.callPackage ./nix/package.nix { };
+        default = pkgs.callPackage ./nix/package.nix {
+          kdeconnectPackage = pkgs.kdePackages.kdeconnect-kde;
+        };
         # сам конфиг, как он ляжет в ~/.config/quickshell
         config = pkgs.callPackage ./nix/config.nix { };
         # демон наушников для Bluetooth-попаута

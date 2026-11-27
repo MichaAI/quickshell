@@ -64,8 +64,10 @@ Singleton {
             return { awake: true, icon: "󰅶", text: "Не засыпаю ещё " + left(awakeUntil - now) }
         if (logindIdle)
             return { awake: true, icon: "󰒳", text: "Не засыпаю: держит " + holders("idle") }
-        if (playing)
-            return { awake: true, icon: "󰝚", text: "Не засыпаю, пока играет " + (Players.title || "плеер") }
+        if (playing) {
+            const player = Players.playing ? Players.active : Players.playingList[0]
+            return { awake: true, icon: "󰝚", text: "Не засыпаю, пока играет " + (player?.trackTitle || player?.identity || "плеер") }
+        }
         const fmt = s => s % 60 === 0 ? s / 60 + " мин" : s + " с"
         const parts = []
         if (Settings.idleLockSec > 0)

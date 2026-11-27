@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import Quickshell.Services.Pipewire
 import "../../config"
 import "../../services"
@@ -7,163 +9,188 @@ import "../../components"
 Item {
     id: root
 
+    property bool devicesExpanded: false
+
     implicitWidth: 340
-    implicitHeight: col.implicitHeight + 28
+    implicitHeight: Math.min(col.implicitHeight + 28, Settings.popoutMaxHeight)
 
-    // Отслеживаем потоки приложений, пока попаут открыт
-    PwObjectTracker { objects: Audio.streams }
-
-    component VolRow: Item {
-        id: volRow
-        property alias icon: ico.text
-        property alias iconColor: ico.color
-        property string label: ""
-        property real value: 0
-        property bool muted: false
-        signal moved(real value)
-        signal mutePressed()
-
-        width: parent.width
-        height: Math.max(44, body.implicitHeight)
-
-        Text {
-            id: ico
-            width: 24
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            font.family: Theme.font
-            font.pixelSize: 17
-            horizontalAlignment: Text.AlignHCenter
-
-            MouseArea {
-                anchors.fill: parent
-                anchors.margins: -4
-                cursorShape: Qt.PointingHandCursor
-                onClicked: volRow.mutePressed()
-            }
-        }
-
-        Column {
-            id: body
-            anchors.left: ico.right
-            anchors.leftMargin: 10
-            anchors.right: perc.left
-            anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-
-            Text {
-                width: parent.width
-                text: volRow.label
-                elide: Text.ElideRight
-                font.family: Theme.font
-                font.pixelSize: 11
-                color: Theme.overlay1
-                visible: text !== ""
-            }
-            StyledSlider {
-                width: parent.width
-                value: volRow.value
-                onMoved: v => volRow.moved(v)
-            }
-        }
-
-        Text {
-            id: perc
-            width: 34
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: Math.round(parent.value * 100) + ""
-            horizontalAlignment: Text.AlignRight
-            font.family: Theme.font
-            font.pixelSize: 12
-            color: parent.muted ? Theme.overlay0 : Theme.text
-        }
+    PwObjectTracker {
+        objects: root.devicesExpanded ? [...Audio.sinks, ...Audio.sources, ...Audio.streams] : Audio.streams
     }
 
-    Column {
-        id: col
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: 14
-        width: root.implicitWidth - 32
-        spacing: 8
+    component LocalRow: VolumeRow {
+        id: localRow
+        property PwNode node: null
+        property bool input: false
+        property bool stream: false
 
-        GradientText {
-            text: "Громкость"
-            pixelSize: 17
-            display: true
-        }
+        wheelEnabled: !flick.interactive
+        available: !!node?.ready && !!node.audio
+        label: stream && node ? Audio.streamName(node) : Audio.deviceName(node)
+        muted: node?.audio?.muted ?? false
+        value: node?.audio?.volume ?? 0
+        icon: input ? (muted ? "󰍭" : "󰍬")
+            : node === Audio.sink ? Audio.icon : (muted ? "󰝟" : "󰕾")
+        iconColor: muted ? Theme.red : input ? Theme.sky : stream ? Theme.lavender : Theme.teal
+        onMoved: v => Audio.setDeviceVolume(localRow.node, v)
+        onMutePressed: Audio.toggleDeviceMute(localRow.node)
+        onDefaultPressed: Audio.setDefaultDevice(localRow.node)
+    }
 
-        Rectangle {
-            width: parent.width
-            implicitHeight: outCol.implicitHeight + 20
-            radius: 12
-            color: Theme.cardBg
+    component VolumeGroup: Column {
+        id: group
+        property alias title: heading.text
+        property var nodes: []
+        property PwNode defaultNode: null
+        property bool devices: true
+        property bool inputs: false
 
-            Column {
-                id: outCol
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 0
-
-                VolRow {
-                    icon: Audio.icon
-                    iconColor: Audio.muted ? Theme.red : Theme.teal
-                    label: Audio.sinkName
-                    value: Audio.volume
-                    muted: Audio.muted
-                    onMoved: v => Audio.setVolume(v)
-                    onMutePressed: Audio.toggleMute()
-                }
-
-                VolRow {
-                    icon: Audio.micMuted ? "󰍭" : "󰍬"
-                    iconColor: Audio.micMuted ? Theme.red : Theme.sky
-                    label: Audio.sourceName
-                    value: Audio.micVolume
-                    muted: Audio.micMuted
-                    onMoved: v => Audio.setMicVolume(v)
-                    onMutePressed: Audio.toggleMicMute()
-                }
-            }
-        }
+        width: parent.width
+        spacing: 6
 
         Text {
-            text: "Приложения"
+            id: heading
             font.family: Theme.font
             font.pixelSize: 12
             color: Theme.overlay1
-            visible: Audio.streams.length > 0
         }
 
         Rectangle {
             width: parent.width
-            implicitHeight: appCol.implicitHeight + 20
+            implicitHeight: rows.implicitHeight + 20
             radius: 12
             color: Theme.cardBg
-            visible: Audio.streams.length > 0
 
             Column {
-                id: appCol
+                id: rows
                 anchors.fill: parent
                 anchors.margins: 10
-                spacing: 0
+                spacing: 4
+
+                Text {
+                    visible: group.nodes.length === 0
+                    text: "Нет доступных устройств"
+                    font.family: Theme.font
+                    font.pixelSize: 11
+                    color: Theme.overlay1
+                }
 
                 Repeater {
-                    model: Audio.streams
+                    model: group.defaultNode && group.nodes.includes(group.defaultNode)
+                        ? [group.defaultNode, ...group.nodes.filter(n => n !== group.defaultNode)]
+                        : group.nodes
 
-                    VolRow {
-                        required property var modelData
-                        icon: modelData.audio?.muted ? "󰝟" : "󰕾"
-                        iconColor: modelData.audio?.muted ? Theme.red : Theme.lavender
-                        label: Audio.streamName(modelData)
-                        value: modelData.audio?.volume ?? 0
-                        muted: modelData.audio?.muted ?? false
-                        onMoved: v => { if (modelData.audio) modelData.audio.volume = v }
-                        onMutePressed: if (modelData.audio) modelData.audio.muted = !modelData.audio.muted
+                    LocalRow {
+                        required property PwNode modelData
+                        node: modelData
+                        input: group.inputs
+                        stream: !group.devices
+                        device: group.devices
+                        isDefault: modelData === group.defaultNode
                     }
                 }
+            }
+        }
+    }
+
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        anchors.topMargin: 14
+        anchors.bottomMargin: 14
+        contentHeight: col.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        Column {
+            id: col
+            x: 16
+            width: flick.width - 32
+            spacing: 8
+
+            Item {
+                width: parent.width
+                height: Math.max(title.implicitHeight, deviceToggle.implicitHeight)
+
+                GradientText {
+                    id: title
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Звук"
+                    pixelSize: 17
+                    display: true
+                }
+
+                AbstractButton {
+                    id: deviceToggle
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.devicesExpanded ? "Устройства  ▴" : "Устройства  ▾"
+                    padding: 6
+                    leftPadding: 10
+                    rightPadding: 10
+                    onClicked: root.devicesExpanded = !root.devicesExpanded
+
+                    contentItem: Text {
+                        text: deviceToggle.text
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                        color: root.devicesExpanded ? Theme.teal : Theme.text
+                    }
+
+                    background: Rectangle {
+                        radius: 8
+                        color: deviceToggle.hovered || deviceToggle.activeFocus ? Theme.surface1 : Theme.surface0
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                implicitHeight: current.implicitHeight + 12
+                visible: !root.devicesExpanded
+                radius: 12
+                color: Theme.cardBg
+
+                Column {
+                    id: current
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    LocalRow { node: Audio.sink; label: Audio.sink ? Audio.sinkName : "Нет выхода" }
+                    LocalRow { node: Audio.source; input: true; label: Audio.source ? Audio.sourceName : "Нет входа" }
+                }
+            }
+
+            KdeConnectVolume {
+                width: parent.width
+                visible: KdeConnectAudio.available
+                wheelEnabled: !flick.interactive
+            }
+
+            VolumeGroup {
+                title: "Выходы"
+                defaultNode: Audio.sink
+                nodes: root.devicesExpanded ? Audio.sinks : []
+                visible: root.devicesExpanded
+            }
+
+            VolumeGroup {
+                title: "Входы"
+                inputs: true
+                defaultNode: Audio.source
+                nodes: root.devicesExpanded ? Audio.sources : []
+                visible: root.devicesExpanded
+            }
+
+            VolumeGroup {
+                title: "Приложения"
+                devices: false
+                nodes: Audio.streams
+                visible: nodes.length > 0
             }
         }
     }
